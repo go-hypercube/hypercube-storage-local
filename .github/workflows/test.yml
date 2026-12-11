@@ -1,0 +1,49 @@
+name: Storage checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: hypercube-storage-local
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hypercube-storage-local
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/go-hypercube
+          path: go-hypercube
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: hypercube-storage-local/go.mod
+          cache-dependency-path: |
+            hypercube-storage-local/go.mod
+            go-hypercube/go.sum
+      - run: go test -race -count=1 -timeout=5m ./...
+      - run: go run ./examples/local
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hypercube-storage-local
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/go-hypercube
+          path: go-hypercube
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: hypercube-storage-local/go.mod
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          working-directory: hypercube-storage-local
