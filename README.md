@@ -31,3 +31,6 @@ Run `make fmt`, `make test`, `make lint` and `go test -race ./...` for local ver
 
 Keep this module beside a `go-hypercube` checkout for development, as required by
 its local `go.mod` replacement. Pin a released framework version before publishing.
+
+Local CI compatibility: run `make ci-check` before pushing changes. See
+[local CI checks](docs/local-ci.md) for prerequisites, full tests, and logs.
