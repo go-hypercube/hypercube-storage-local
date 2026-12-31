@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/go-hypercube/go-hypercube/appkey"
 	"github.com/go-hypercube/go-hypercube/storage"
 )
 
@@ -24,7 +25,9 @@ type Options struct {
 type SigningOptions struct {
 	// BaseURL is the fixed public HTTP(S) endpoint, including its mount path.
 	BaseURL string
-	// SigningKey is a secret of at least 32 bytes.
+	// Keys contains purpose-derived active and retained grant keys.
+	Keys appkey.Set
+	// SigningKey supplies a standalone raw secret when Keys is absent. Do not set both.
 	SigningKey []byte
 	// MaxUploadBytes bounds each signed PUT including parts. Zero uses storage.MaxPartSize.
 	MaxUploadBytes int64

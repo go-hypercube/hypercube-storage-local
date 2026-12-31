@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-hypercube/go-hypercube/appkey"
+
 	"github.com/go-hypercube/go-hypercube/storage"
 )
 
@@ -19,7 +21,9 @@ import (
 type signer struct {
 	// base is the canonical public endpoint including the exact handler path.
 	base url.URL
-	// key authenticates every grant issued for this endpoint.
+	// keys selects purpose-derived active and retained grant keys.
+	keys appkey.Set
+	// key authenticates standalone grants when keys is absent.
 	key []byte
 	// limit bounds disk consumption per signed upload.
 	limit int64
@@ -27,6 +31,8 @@ type signer struct {
 
 // grant identifies a single reusable signed operation.
 type grant struct {
+	// KeyID identifies the authenticated grant signing key.
+	KeyID string `json:",omitempty"`
 	// Method binds the HTTP verb.
 	Method string
 	// Key identifies the object.
@@ -56,14 +62,14 @@ func newSigner(o *SigningOptions) (*signer, error) {
 	if strings.Contains(u.Path, "//") || path.Clean(u.Path) != strings.TrimSuffix(u.Path, "/") && u.Path != "/" {
 		return nil, fmt.Errorf("%w: signing endpoint path must be canonical", storage.ErrInvalidOptions)
 	}
-	if len(o.SigningKey) < 32 || o.MaxUploadBytes < 0 || o.MaxUploadBytes > storage.MaxPartSize {
+	if ((!o.Keys.Valid() && len(o.SigningKey) < 32) || (o.Keys.Valid() && len(o.SigningKey) != 0)) || o.MaxUploadBytes < 0 || o.MaxUploadBytes > storage.MaxPartSize {
 		return nil, fmt.Errorf("%w: signing key or upload limit", storage.ErrInvalidOptions)
 	}
 	limit := o.MaxUploadBytes
 	if limit == 0 {
 		limit = storage.MaxPartSize
 	}
-	return &signer{*u, bytes.Clone(o.SigningKey), limit}, nil
+	return &signer{base: *u, keys: o.Keys, key: bytes.Clone(o.SigningKey), limit: limit}, nil
 }
 
 // headers encodes metadata into one ASCII header to preserve printable metadata values.
@@ -99,6 +105,11 @@ func (s *Store) sign(ctx context.Context, g grant, expiry time.Duration) (storag
 			return storage.SignedRequest{}, storage.ErrUploadNotFound
 		}
 	}
+	key := s.signing.key
+	if s.signing.keys.Valid() {
+		g.KeyID = s.signing.keys.ActiveID()
+		key, _ = s.signing.keys.Key(g.KeyID)
+	}
 	g.Expires = s.now().UTC().Add(expiry)
 	data, err := json.Marshal(g)
 	if err != nil {
@@ -106,7 +117,7 @@ func (s *Store) sign(ctx context.Context, g grant, expiry time.Duration) (storag
 	}
 	payload := base64.RawURLEncoding.EncodeToString(data)
 	u := s.signing.base
-	u.RawQuery = url.Values{"grant": {payload}, "sig": {seal(s.signing.key, u.String(), payload)}}.Encode()
+	u.RawQuery = url.Values{"grant": {payload}, "sig": {seal(key, u.String(), payload)}}.Encode()
 	return storage.SignedRequest{URL: u.String(), Method: g.Method, Headers: g.headers(), ExpiresAt: g.Expires}, nil
 }
 
