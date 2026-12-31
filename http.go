@@ -35,15 +35,25 @@ func (s *Store) verify(r *http.Request) (grant, bool) {
 		return grant{}, false
 	}
 	payload := q.Get("grant")
-	if !hmac.Equal([]byte(q.Get("sig")), []byte(seal(cfg.key, cfg.base.String(), payload))) {
-		return grant{}, false
-	}
 	data, err := base64.RawURLEncoding.DecodeString(payload)
 	if err != nil {
 		return grant{}, false
 	}
 	var g grant
 	if err = json.Unmarshal(data, &g); err != nil || g.Method != r.Method || !s.now().Before(g.Expires) {
+		return grant{}, false
+	}
+	key := cfg.key
+	if cfg.keys.Valid() {
+		var ok bool
+		key, ok = cfg.keys.Key(g.KeyID)
+		if !ok {
+			return grant{}, false
+		}
+	} else if g.KeyID != "" {
+		return grant{}, false
+	}
+	if !hmac.Equal([]byte(q.Get("sig")), []byte(seal(key, cfg.base.String(), payload))) {
 		return grant{}, false
 	}
 	for name, want := range g.headers() {

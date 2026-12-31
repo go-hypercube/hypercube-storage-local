@@ -7,13 +7,13 @@ disk, err := local.New(local.Options{
     Root: "/var/lib/myapp/files",
     Signing: &local.SigningOptions{
         BaseURL: "https://files.example.com/transfers",
-        SigningKey: signingSecret,
+        Keys: grantKeys, // appKeys.Derive("storage-grants")
         MaxUploadBytes: 64 << 20,
     },
 })
 ```
 
-Check the constructor error, then pass the disk to the application's typed storage manager. Omit `Signing` for an object store used exclusively through Go. Supply a secret of at least 32 random bytes for signed transfers. Keep this secret stable across restarts while issued URLs should remain valid.
+Check the constructor error, then pass the disk to the application's typed storage manager. Omit `Signing` for an object store used exclusively through Go. Derive `grantKeys` from the application master keyring using `appKeys.Derive("storage-grants")`. New grants identify the active key; previous derived keys keep unexpired grants valid during rotation. Retain old master keys until their grants expire. Standalone users may supply `SigningKey` instead of `Keys`; never set both.
 
 Mount the result of `disk.Handler()` at the exact configured path. Configure the public scheme and host in `BaseURL`. Forward that path and query intact through proxies. Use HTTPS for public traffic and keep grant URLs out of logs. Send all returned headers when using a grant. The default signed PUT and part size limit is 5 GiB. Set a smaller application limit as needed. Configure HTTP read, write and header timeouts for the largest permitted transfer.
 
